@@ -52,7 +52,8 @@ func makeACLPrefix(frontend *scwlb.Frontend) string {
 
 // makeACLSpecs converts a service frontend definition to acl specifications
 func makeACLSpecs(service *v1.Service, nodes []*v1.Node, frontend *scwlb.Frontend) []*scwlb.ACLSpec {
-	if len(service.Spec.LoadBalancerSourceRanges) == 0 {
+	matchEdgeServices := getACLMatchIPsEdgeServices(service)
+	if len(service.Spec.LoadBalancerSourceRanges) == 0 && !matchEdgeServices {
 		return []*scwlb.ACLSpec{}
 	}
 
@@ -80,7 +81,13 @@ func makeACLSpecs(service *v1.Service, nodes []*v1.Node, frontend *scwlb.Fronten
 	slices.Sort(whitelist)
 
 	subnetsChunks := chunkArray(whitelist, MaxEntriesPerACL)
-	acls := make([]*scwlb.ACLSpec, len(subnetsChunks)+1)
+	// One allow rule per chunk of IPs, an optional allow rule for Edge Services and
+	// the final deny-all rule.
+	trailingRules := 1 // final deny-all rule
+	if matchEdgeServices {
+		trailingRules++ // edge services allow rule
+	}
+	acls := make([]*scwlb.ACLSpec, len(subnetsChunks)+trailingRules)
 
 	for idx, subnets := range subnetsChunks {
 		acls[idx] = &scwlb.ACLSpec{
@@ -91,6 +98,21 @@ func makeACLSpecs(service *v1.Service, nodes []*v1.Node, frontend *scwlb.Fronten
 			Index: int32(idx),
 			Match: &scwlb.ACLMatch{
 				IPSubnet: scw.StringSlicePtr(subnets),
+			},
+		}
+	}
+
+	// Allow Edge Services before the final deny-all rule, if the annotation is set.
+	if matchEdgeServices {
+		idx := len(subnetsChunks)
+		acls[idx] = &scwlb.ACLSpec{
+			Name: fmt.Sprintf("%s-edge-services", aclPrefix),
+			Action: &scwlb.ACLAction{
+				Type: scwlb.ACLActionTypeAllow,
+			},
+			Index: int32(idx),
+			Match: &scwlb.ACLMatch{
+				IPsEdgeServices: true,
 			},
 		}
 	}
@@ -137,6 +159,9 @@ func aclsEquals(got []*scwlb.ACL, want []*scwlb.ACLSpec) bool {
 			return false
 		}
 		if want[idx].Match != nil && want[idx].Match.Invert != got[idx].Match.Invert {
+			return false
+		}
+		if want[idx].Match != nil && want[idx].Match.IPsEdgeServices != got[idx].Match.IPsEdgeServices {
 			return false
 		}
 	}
