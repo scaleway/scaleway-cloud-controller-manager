@@ -266,6 +266,11 @@ const (
 	// (for instance "80,443"). When enabled for a port, the health check will use the service's healthCheckNodePort
 	// instead of the regular NodePort, overriding any other health check configuration.
 	serviceAnnotationLoadBalancerHealthCheckFromService = "service.beta.kubernetes.io/scw-loadbalancer-health-check-from-service"
+
+	// serviceAnnotationLoadBalancerACLMatchIPsEdgeServices is the annotation to allow the Edge Services IPs
+	// through the LB ACLs (ACL match "ips_edge_services"). The possible values are "true" or "false" (default).
+	// When enabled, an allow rule matching Edge Services is added before the final deny-all rule.
+	serviceAnnotationLoadBalancerACLMatchIPsEdgeServices = "service.beta.kubernetes.io/scw-loadbalancer-acl-match-ips-edge-services"
 )
 
 func getLoadBalancerID(service *v1.Service) (scw.Zone, string, error) {
@@ -708,6 +713,19 @@ func getForceInternalIP(service *v1.Service) bool {
 		return false
 	}
 	return value
+}
+
+func getACLMatchIPsEdgeServices(service *v1.Service) bool {
+	value, ok := service.Annotations[serviceAnnotationLoadBalancerACLMatchIPsEdgeServices]
+	if !ok {
+		return false
+	}
+	enabled, err := strconv.ParseBool(value)
+	if err != nil {
+		klog.Warningf("invalid value %q for annotation %s on service %s/%s, ignoring", value, serviceAnnotationLoadBalancerACLMatchIPsEdgeServices, service.Namespace, service.Name)
+		return false
+	}
+	return enabled
 }
 
 func getUseHostname(service *v1.Service) bool {

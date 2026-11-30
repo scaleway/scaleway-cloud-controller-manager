@@ -1714,6 +1714,52 @@ func TestMakeACLSpecs(t *testing.T) {
 		})
 	}
 
+	edgeSvc := func(value string, ranges ...string) *v1.Service {
+		return &v1.Service{
+			ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{serviceAnnotationLoadBalancerACLMatchIPsEdgeServices: value}},
+			Spec:       v1.ServiceSpec{LoadBalancerSourceRanges: ranges},
+		}
+	}
+
+	t.Run("edge services annotation without source ranges", func(t *testing.T) {
+		got := makeACLSpecs(edgeSvc("true"), nil, nil)
+		want := []*scwlb.ACLSpec{
+			{Name: "lb-source-range-edge-services", Action: allowACL, Index: 0, Match: &scwlb.ACLMatch{IPsEdgeServices: true}},
+			{Name: "lb-source-range-end", Action: denyACL, Index: 1, Match: denyAllMatch},
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("want: %v, got: %v", want, got)
+		}
+	})
+
+	t.Run("edge services annotation with source ranges", func(t *testing.T) {
+		got := makeACLSpecs(edgeSvc("true", "1.2.3.4/32"), nil, nil)
+		want := []*scwlb.ACLSpec{
+			{Name: "lb-source-range-0", Action: allowACL, Index: 0, Match: &scwlb.ACLMatch{IPSubnet: scw.StringSlicePtr([]string{"1.2.3.4"})}},
+			{Name: "lb-source-range-edge-services", Action: allowACL, Index: 1, Match: &scwlb.ACLMatch{IPsEdgeServices: true}},
+			{Name: "lb-source-range-end", Action: denyACL, Index: 2, Match: denyAllMatch},
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("want: %v, got: %v", want, got)
+		}
+	})
+
+	t.Run("edge services annotation false or invalid is ignored", func(t *testing.T) {
+		for _, v := range []string{"false", "nope"} {
+			if got := makeACLSpecs(edgeSvc(v), nil, nil); len(got) != 0 {
+				t.Errorf("value %q: expected no acls, got %v", v, got)
+			}
+		}
+	})
+
+	t.Run("aclsEquals detects ips_edge_services difference", func(t *testing.T) {
+		got := []*scwlb.ACL{{Name: "a", Index: 0, Action: allowACL, Match: &scwlb.ACLMatch{}}}
+		want := []*scwlb.ACLSpec{{Name: "a", Index: 0, Action: allowACL, Match: &scwlb.ACLMatch{IPsEdgeServices: true}}}
+		if aclsEquals(got, want) {
+			t.Error("expected acls to differ")
+		}
+	})
+
 	t.Run("whitelist is split into multiple ACL chunks", func(t *testing.T) {
 		sourceRanges := make([]string, 0, MaxEntriesPerACL+1)
 		for i := 0; i <= MaxEntriesPerACL; i++ {

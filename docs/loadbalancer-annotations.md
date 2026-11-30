@@ -286,3 +286,11 @@ The possible values are `false`, `true` or `*` for all ports or a comma delimite
 - **Expected Code:** 200
 
 This configuration is specifically designed to work with Kubernetes' standard health check endpoint. All other health check type annotations (such as `service.beta.kubernetes.io/scw-loadbalancer-health-check-type`, `service.beta.kubernetes.io/scw-loadbalancer-health-check-http-uri`, etc.) are ignored for the ports where this annotation is enabled.
+
+### `service.beta.kubernetes.io/scw-loadbalancer-acl-match-ips-edge-services`
+
+This is the annotation to allow the Scaleway Edge Services IPs through the load balancer ACLs (ACL match `ips_edge_services`). The possible values are `false` (default) or `true`.
+
+When enabled, an `allow` rule matching the Edge Services IPs (`match.ips-edge-services`) is added. This works with or without `spec.loadBalancerSourceRanges`: if source ranges are set, their IPs (and the nodes' IPs) are allowed by rules placed before the Edge Services rule.
+
+**Important:** the load balancer is no longer reachable from any source other than Edge Services, the nodes and the configured source ranges.
