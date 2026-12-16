@@ -3,7 +3,9 @@ package scaleway
 import (
 	"context"
 	"fmt"
+	"net"
 	"regexp"
+	"slices"
 	"strings"
 
 	v1 "k8s.io/api/core/v1"
@@ -21,6 +23,9 @@ const (
 
 	// nodeLabelNodePublicIP is a label to override External-IP of a node
 	nodeLabelNodePublicIP = "k8s.scw.cloud/node-public-ip"
+
+	// nodeLabelNodePrivateIP is a label to override Internal-IP of a node
+	nodeLabelNodePrivateIP = "k8s.scw.cloud/node-private-ip"
 )
 
 type Servers interface {
@@ -211,20 +216,76 @@ func (s *servers) InstanceShutdown(ctx context.Context, node *v1.Node) (bool, er
 // translated into specific fields in the Node object on registration.
 // Use the node.name or node.spec.providerID field to find the node in the cloud provider.
 func (s *servers) InstanceMetadata(ctx context.Context, node *v1.Node) (*cloudprovider.InstanceMetadata, error) {
-	if address, ok := node.Labels[nodeLabelNodePublicIP]; ok {
-		addresses := []v1.NodeAddress{
-			{Type: v1.NodeExternalIP, Address: address},
-		}
+	metadata, err := s.discoverMetadata(ctx, node)
 
-		for _, address := range node.Status.Addresses {
-			if address.Type != v1.NodeExternalIP {
-				addresses = append(addresses, address)
-			}
-		}
+	overrides := nodeAddressesOverrides(node)
+	if len(overrides) == 0 {
+		return metadata, err
+	}
 
-		return &cloudprovider.InstanceMetadata{
-			NodeAddresses: addresses,
-		}, nil
+	switch {
+	case err == nil:
+		metadata.NodeAddresses = overrideNodeAddresses(metadata.NodeAddresses, overrides)
+	case err == cloudprovider.InstanceNotFound:
+		// the server is not known by Scaleway APIs (e.g. multicloud), only rely on the overrides
+		klog.V(4).Infof("node %s not found, using addresses overrides only", node.Name)
+		metadata = &cloudprovider.InstanceMetadata{
+			NodeAddresses: overrideNodeAddresses(node.Status.Addresses, overrides),
+		}
+	default:
+		return nil, err
+	}
+
+	return metadata, nil
+}
+
+// nodeAddressesOverrides returns the External-IP and Internal-IP set on the node by labels.
+func nodeAddressesOverrides(node *v1.Node) []v1.NodeAddress {
+	return slices.Concat(
+		nodeAddressOverride(node, v1.NodeExternalIP, nodeLabelNodePublicIP),
+		nodeAddressOverride(node, v1.NodeInternalIP, nodeLabelNodePrivateIP),
+	)
+}
+
+// overrideNodeAddresses returns the overrides followed by the addresses whose type and IP
+// are not overridden.
+func overrideNodeAddresses(addresses, overrides []v1.NodeAddress) []v1.NodeAddress {
+	result := slices.Clone(overrides)
+	for _, address := range addresses {
+		isOverridden := slices.ContainsFunc(overrides, func(override v1.NodeAddress) bool {
+			return override.Type == address.Type || override.Address == address.Address
+		})
+		if !isOverridden {
+			result = append(result, address)
+		}
+	}
+
+	return result
+}
+
+// nodeAddressOverride returns the address of the given type set on the node by the given label, if it is a valid IP.
+func nodeAddressOverride(node *v1.Node, addressType v1.NodeAddressType, label string) []v1.NodeAddress {
+	ip, ok := node.Labels[label]
+	if !ok {
+		return nil
+	}
+	if net.ParseIP(ip) == nil {
+		klog.Warningf("ignoring invalid ip %q in label %s of node %s", ip, label, node.Name)
+		return nil
+	}
+
+	return []v1.NodeAddress{{Type: addressType, Address: ip}}
+}
+
+// discoverMetadata returns the instance's metadata from the Instance or Baremetal API.
+// Servers whose providerID is neither an Instance nor a Baremetal one (e.g. multicloud servers)
+// are reported as not found.
+func (s *servers) discoverMetadata(ctx context.Context, node *v1.Node) (*cloudprovider.InstanceMetadata, error) {
+	if node.Spec.ProviderID != "" {
+		product, _, _, err := ServerInfoFromProviderID(node.Spec.ProviderID)
+		if err == nil && product != InstanceTypeInstance && product != InstanceTypeBaremtal {
+			return nil, cloudprovider.InstanceNotFound
+		}
 	}
 
 	if node.Spec.ProviderID == "" {
