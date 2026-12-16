@@ -3,26 +3,32 @@ on:
   push:
     tags:
       - '*'
+
+env:
+  REGISTRY: ${{ vars.REGISTRY || 'scaleway' }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   prepare:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
-      tag: ${{ steps.tagName.outputs.tag }}
       is_highest: ${{ steps.highestTag.outputs.is_highest }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Get tag
-        uses: little-core-labs/get-git-tag@v3.0.2
-        id: tagName
       - name: Highest tag
         id: highestTag
         run: |
-          git fetch --depth=1 origin +refs/tags/*:refs/tags/*
           highest=$(git tag | grep -E "^v?([0-9]+\.)+[0-9]+$" | sort -r -V | head -n1)
-          if [ "${{ steps.tagName.outputs.tag }}" = "$highest" ]; then
+          if [ "${GITHUB_REF_NAME}" = "$highest" ]; then
             echo is_highest=true >> $GITHUB_OUTPUT
           else
             echo is_highest=false >> $GITHUB_OUTPUT
@@ -34,9 +40,9 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-24.04
+            runner: ubuntu-26.04
           - arch: arm64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout
@@ -52,7 +58,7 @@ jobs:
         run: make docker-push-arch
         env:
           ARCH: ${{ matrix.arch }}
-          TAG: ${{ needs.prepare.outputs.tag }}
+          TAG: ${{ github.ref_name }}
       - name: Upload digest
         uses: actions/upload-artifact@v7
         with:
@@ -63,7 +69,7 @@ jobs:
 
   manifest:
     needs: [prepare, build]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -83,7 +89,7 @@ jobs:
       - name: Create version manifest
         run: make docker-manifest
         env:
-          IMAGE_TAG: ${{ needs.prepare.outputs.tag }}
+          IMAGE_TAG: ${{ github.ref_name }}
       - name: Create latest manifest
         if: needs.prepare.outputs.is_highest == 'true'
         run: make docker-manifest IMAGE_TAG=latest
