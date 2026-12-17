@@ -106,7 +106,7 @@ func (l *loadbalancers) GetLoadBalancer(ctx context.Context, _ string, service *
 
 	lb, err := l.fetchLoadBalancer(ctx, service)
 	if err != nil {
-		if errors.Is(err, LoadBalancerNotFound) {
+		if errors.Is(err, ErrLoadBalancerNotFound) {
 			klog.Infof("no load balancer found for service %s/%s", service.Namespace, service.Name)
 			return nil, false, nil
 		}
@@ -172,7 +172,7 @@ func (l *loadbalancers) EnsureLoadBalancer(ctx context.Context, _ string, servic
 	switch err {
 	case nil:
 		// continue
-	case LoadBalancerNotFound:
+	case ErrLoadBalancerNotFound:
 		// create LoadBalancer
 		lb, err = l.createLoadBalancer(ctx, service)
 		if err != nil {
@@ -201,7 +201,7 @@ func (l *loadbalancers) EnsureLoadBalancer(ctx context.Context, _ string, servic
 	}
 
 	if lb.Status != scwlb.LBStatusReady {
-		return nil, LoadBalancerNotReady
+		return nil, ErrLoadBalancerNotReady
 	}
 
 	err = l.updateLoadBalancer(ctx, lb, service, nodes)
@@ -255,7 +255,7 @@ func (l *loadbalancers) EnsureLoadBalancerDeleted(ctx context.Context, _ string,
 
 	lb, err := l.fetchLoadBalancer(ctx, service)
 	if err != nil {
-		if errors.Is(err, LoadBalancerNotFound) {
+		if errors.Is(err, ErrLoadBalancerNotFound) {
 			return nil
 		}
 
@@ -413,7 +413,7 @@ func (l *loadbalancers) fetchLoadBalancer(ctx context.Context, service *v1.Servi
 		}, scw.WithContext(ctx))
 		if err != nil {
 			if is404Error(err) {
-				return nil, LoadBalancerNotFound
+				return nil, ErrLoadBalancerNotFound
 			}
 			klog.Errorf("an error occurred while fetching loadbalancer '%s/%s' for service '%s/%s'", zone, loadBalancerID, service.Namespace, service.Name)
 			return nil, err
@@ -447,7 +447,7 @@ func (l *loadbalancers) getLoadbalancerByName(ctx context.Context, service *v1.S
 		if lb.Name == name {
 			if loadbalancer != nil {
 				klog.Errorf("more than one loadbalancing matching the name %s", name)
-				return nil, LoadBalancerDuplicated
+				return nil, ErrLoadBalancerDuplicated
 			}
 
 			loadbalancer = lb
@@ -456,7 +456,7 @@ func (l *loadbalancers) getLoadbalancerByName(ctx context.Context, service *v1.S
 
 	if loadbalancer == nil {
 		klog.Infof("no loadbalancer matching the name %s", name)
-		return nil, LoadBalancerNotFound
+		return nil, ErrLoadBalancerNotFound
 	}
 
 	// annotate existing loadBalancer
@@ -570,11 +570,11 @@ func (l *loadbalancers) getLoadBalancerStaticIPIDs(ctx context.Context, service 
 		}
 
 		if len(ipsResp.IPs) == 0 {
-			return nil, IPAddressNotFound
+			return nil, ErrIPAddressNotFound
 		}
 
 		if ipsResp.IPs[0].LBID != nil && *ipsResp.IPs[0].LBID != "" {
-			return nil, IPAddressInUse
+			return nil, ErrIPAddressInUse
 		}
 
 		return []string{ipsResp.IPs[0].ID}, nil
@@ -588,10 +588,10 @@ func (l *loadbalancers) annotateAndPatch(service *v1.Service, loadbalancer *scwl
 	service = service.DeepCopy()
 	patcher := NewServicePatcher(l.client.kubernetes, service)
 
-	if service.ObjectMeta.Annotations == nil {
-		service.ObjectMeta.Annotations = map[string]string{}
+	if service.Annotations == nil {
+		service.Annotations = map[string]string{}
 	}
-	service.ObjectMeta.Annotations[serviceAnnotationLoadBalancerID] = loadbalancer.Zone.String() + "/" + loadbalancer.ID
+	service.Annotations[serviceAnnotationLoadBalancerID] = loadbalancer.Zone.String() + "/" + loadbalancer.ID
 
 	return patcher.Patch()
 }
@@ -601,8 +601,8 @@ func (l *loadbalancers) unannotateAndPatch(service *v1.Service) error {
 	service = service.DeepCopy()
 	patcher := NewServicePatcher(l.client.kubernetes, service)
 
-	if service.ObjectMeta.Annotations != nil {
-		delete(service.ObjectMeta.Annotations, serviceAnnotationLoadBalancerID)
+	if service.Annotations != nil {
+		delete(service.Annotations, serviceAnnotationLoadBalancerID)
 	}
 
 	return patcher.Patch()
@@ -611,7 +611,7 @@ func (l *loadbalancers) unannotateAndPatch(service *v1.Service) error {
 // updateLoadBalancer updates the loadbalancer's resources
 func (l *loadbalancers) updateLoadBalancer(ctx context.Context, loadbalancer *scwlb.LB, service *v1.Service, nodes []*v1.Node) error {
 	// Skip update if the service is being deleted
-	if service.ObjectMeta.DeletionTimestamp != nil {
+	if service.DeletionTimestamp != nil {
 		klog.V(3).Infof("skipping loadbalancer update for service %s/%s: service is being deleted", service.Namespace, service.Name)
 		return nil
 	}
@@ -1123,7 +1123,7 @@ func filterNodes(service *v1.Service, nodes []*v1.Node) []*v1.Node {
 	targetNodes := make([]*v1.Node, 0, len(nodes))
 
 	for _, node := range nodes {
-		if node.Labels != nil && len(node.Labels) > 0 {
+		if len(node.Labels) > 0 {
 			allFiltersMatch := true
 
 			for targetLabelKey, targetLabelValue := range targetNodeLabels {

@@ -297,7 +297,7 @@ func (i *instances) getServerByName(ctx context.Context, name string) (*scwinsta
 			if srv.Name == name {
 				if instanceServer != nil {
 					klog.Errorf("more than one server matching the name %s", name)
-					return nil, InstanceDuplicated
+					return nil, ErrInstanceDuplicated
 				}
 				instanceServer = srv
 			}
