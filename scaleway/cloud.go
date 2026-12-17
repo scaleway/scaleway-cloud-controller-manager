@@ -67,6 +67,8 @@ type cloud struct {
 func newCloud(config io.Reader) (cloudprovider.Interface, error) {
 	logger.SetLogger(logging)
 
+	klog.Infof("scaleway cloud controller manager %s (commit %s, built %s)", ccmVersion, gitCommit, buildDate)
+
 	userAgent := fmt.Sprintf("scaleway/ccm %s (%s)", ccmVersion, gitCommit)
 	if extraUA := os.Getenv(extraUserAgentEnv); extraUA != "" {
 		userAgent = userAgent + " " + extraUA
