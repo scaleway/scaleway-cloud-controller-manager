@@ -1,6 +1,6 @@
 module github.com/scaleway/scaleway-cloud-controller-manager
 
-go 1.27.0
+go 1.27.5
 
 require (
 	github.com/scaleway/scaleway-sdk-go v1.43.0
