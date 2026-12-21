@@ -2311,12 +2311,12 @@ func Test_ipMode(t *testing.T) {
 						Ports: []v1.ServicePort{
 							{
 								Port:       80,
-								TargetPort: intstr.FromInt(80),
+								TargetPort: intstr.FromInt32(80),
 								NodePort:   30000,
 							},
 							{
 								Port:       443,
-								TargetPort: intstr.FromInt(443),
+								TargetPort: intstr.FromInt32(443),
 								NodePort:   30001,
 							},
 						},
@@ -2338,12 +2338,12 @@ func Test_ipMode(t *testing.T) {
 						Ports: []v1.ServicePort{
 							{
 								Port:       80,
-								TargetPort: intstr.FromInt(80),
+								TargetPort: intstr.FromInt32(80),
 								NodePort:   30000,
 							},
 							{
 								Port:       443,
-								TargetPort: intstr.FromInt(443),
+								TargetPort: intstr.FromInt32(443),
 								NodePort:   30001,
 							},
 						},
@@ -2365,12 +2365,12 @@ func Test_ipMode(t *testing.T) {
 						Ports: []v1.ServicePort{
 							{
 								Port:       80,
-								TargetPort: intstr.FromInt(80),
+								TargetPort: intstr.FromInt32(80),
 								NodePort:   30000,
 							},
 							{
 								Port:       443,
-								TargetPort: intstr.FromInt(443),
+								TargetPort: intstr.FromInt32(443),
 								NodePort:   30001,
 							},
 						},
@@ -2393,12 +2393,12 @@ func Test_ipMode(t *testing.T) {
 						Ports: []v1.ServicePort{
 							{
 								Port:       80,
-								TargetPort: intstr.FromInt(80),
+								TargetPort: intstr.FromInt32(80),
 								NodePort:   30000,
 							},
 							{
 								Port:       443,
-								TargetPort: intstr.FromInt(443),
+								TargetPort: intstr.FromInt32(443),
 								NodePort:   30001,
 							},
 						},

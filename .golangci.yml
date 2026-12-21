@@ -1,0 +1,12 @@
+version: "2"
+linters:
+  exclusions:
+    rules:
+      # Zones is still called by the cloud-provider framework when InstancesV2 is disabled.
+      - linters:
+          - staticcheck
+        text: "SA1019: .*Zones is deprecated"
+      # spec.loadBalancerIP is still honored for backward compatibility with existing services.
+      - linters:
+          - staticcheck
+        text: "SA1019: .*LoadBalancerIP is deprecated"

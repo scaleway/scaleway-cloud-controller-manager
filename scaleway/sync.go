@@ -28,6 +28,7 @@ import (
 	"github.com/scaleway/scaleway-sdk-go/api/lb/v1"
 	"github.com/scaleway/scaleway-sdk-go/scw"
 	v1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -397,7 +398,7 @@ func tagLabelParser(tag string) (key string, value string) {
 	key = prefix + split[0]
 	if len(split) > 1 {
 		value = split[1]
-		if errs := validation.IsValidLabelValue(value); len(errs) != 0 {
+		if errs := content.IsLabelValue(value); len(errs) != 0 {
 			klog.Errorf("tag %s value must be an empty string or consist of alphanumeric characters, '-', '_' or '.', and must start and end with an alphanumeric character", tag)
 			return "", ""
 		}
