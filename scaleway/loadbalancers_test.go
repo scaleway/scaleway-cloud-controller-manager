@@ -1035,7 +1035,6 @@ func TestBackendEquals(t *testing.T) {
 	otherDuration, _ := time.ParseDuration("50m")
 	defaultString := "default"
 	otherString := "other"
-	boolTrue := true
 	boolFalse := false
 	var int0 int32 = 0
 	var int1 int32 = 1
@@ -1064,7 +1063,6 @@ func TestBackendEquals(t *testing.T) {
 			TransientCheckDelay: &scw.Duration{Seconds: 1},
 		},
 		Pool:                   []string{"1.2.3.4", "2.3.4.5"},
-		SendProxyV2:            &boolTrue,
 		SslBridging:            &boolFalse,
 		IgnoreSslServerVerify:  &boolFalse,
 		TimeoutServer:          &defaultTimeoutServer,
@@ -1488,9 +1486,9 @@ func TestPtrUint32ToString(t *testing.T) {
 	}
 }
 func TestStrPtrEqual(t *testing.T) {
-	var str1 string = "test"
-	var otherStr1 string = "test"
-	var str2 string = "test2"
+	var str1 = "test"
+	var otherStr1 = "test"
+	var str2 = "test2"
 
 	matrix := []struct {
 		name string
@@ -2313,12 +2311,12 @@ func Test_ipMode(t *testing.T) {
 						Ports: []v1.ServicePort{
 							{
 								Port:       80,
-								TargetPort: intstr.FromInt(80),
+								TargetPort: intstr.FromInt32(80),
 								NodePort:   30000,
 							},
 							{
 								Port:       443,
-								TargetPort: intstr.FromInt(443),
+								TargetPort: intstr.FromInt32(443),
 								NodePort:   30001,
 							},
 						},
@@ -2340,12 +2338,12 @@ func Test_ipMode(t *testing.T) {
 						Ports: []v1.ServicePort{
 							{
 								Port:       80,
-								TargetPort: intstr.FromInt(80),
+								TargetPort: intstr.FromInt32(80),
 								NodePort:   30000,
 							},
 							{
 								Port:       443,
-								TargetPort: intstr.FromInt(443),
+								TargetPort: intstr.FromInt32(443),
 								NodePort:   30001,
 							},
 						},
@@ -2367,12 +2365,12 @@ func Test_ipMode(t *testing.T) {
 						Ports: []v1.ServicePort{
 							{
 								Port:       80,
-								TargetPort: intstr.FromInt(80),
+								TargetPort: intstr.FromInt32(80),
 								NodePort:   30000,
 							},
 							{
 								Port:       443,
-								TargetPort: intstr.FromInt(443),
+								TargetPort: intstr.FromInt32(443),
 								NodePort:   30001,
 							},
 						},
@@ -2395,12 +2393,12 @@ func Test_ipMode(t *testing.T) {
 						Ports: []v1.ServicePort{
 							{
 								Port:       80,
-								TargetPort: intstr.FromInt(80),
+								TargetPort: intstr.FromInt32(80),
 								NodePort:   30000,
 							},
 							{
 								Port:       443,
-								TargetPort: intstr.FromInt(443),
+								TargetPort: intstr.FromInt32(443),
 								NodePort:   30001,
 							},
 						},

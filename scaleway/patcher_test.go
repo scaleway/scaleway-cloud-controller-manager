@@ -55,7 +55,7 @@ func TestNewNodePatcher(t *testing.T) {
 		t.Errorf("NewServicePatcher() origin and final are not equal")
 	}
 
-	node.ObjectMeta.Annotations["test-annotation"] = "works"
+	node.Annotations["test-annotation"] = "works"
 
 	if reflect.DeepEqual(patcher.origin, patcher.final) {
 		t.Errorf("NewServicePatcher() origin and final are still equal")
@@ -72,7 +72,7 @@ func TestNewServicePatcher(t *testing.T) {
 		t.Errorf("NewServicePatcher() origin and final are not equal")
 	}
 
-	service.ObjectMeta.Annotations["test-annotation"] = "works"
+	service.Annotations["test-annotation"] = "works"
 
 	if reflect.DeepEqual(patcher.origin, patcher.final) {
 		t.Errorf("NewServicePatcher() origin and final are still equal")
@@ -85,19 +85,19 @@ func TestKubePatcher_Patch(t *testing.T) {
 
 		service := newFakeService()
 		serviceAdded, _ := clientset.CoreV1().Services(metav1.NamespaceDefault).Create(context.Background(), service, metav1.CreateOptions{})
-		if val, ok := serviceAdded.ObjectMeta.Annotations["test-annotation"]; ok || val == "works" {
+		if val, ok := serviceAdded.Annotations["test-annotation"]; ok || val == "works" {
 			t.Errorf("Patch() bad test, service is already annotated")
 		}
 
 		patcher := NewServicePatcher(clientset, service)
-		service.ObjectMeta.Annotations["test-annotation"] = "works"
+		service.Annotations["test-annotation"] = "works"
 		err := patcher.Patch()
 		if err != nil {
 			t.Errorf("Patch() got error while patching service")
 		}
 
 		serviceFinal, _ := clientset.CoreV1().Services(metav1.NamespaceDefault).Get(context.Background(), service.Name, metav1.GetOptions{})
-		if val, ok := serviceFinal.ObjectMeta.Annotations["test-annotation"]; !ok || val != "works" {
+		if val, ok := serviceFinal.Annotations["test-annotation"]; !ok || val != "works" {
 			t.Errorf("Patch() service do not have annotation")
 		}
 	})
@@ -107,19 +107,19 @@ func TestKubePatcher_Patch(t *testing.T) {
 
 		node := newFakeNode()
 		nodeAdded, _ := clientset.CoreV1().Nodes().Create(context.Background(), node, metav1.CreateOptions{})
-		if val, ok := nodeAdded.ObjectMeta.Annotations["test-annotation"]; ok || val == "works" {
+		if val, ok := nodeAdded.Annotations["test-annotation"]; ok || val == "works" {
 			t.Errorf("Patch() bad test, node is already annotated")
 		}
 
 		patcher := NewNodePatcher(clientset, node)
-		node.ObjectMeta.Annotations["test-annotation"] = "works"
+		node.Annotations["test-annotation"] = "works"
 		err := patcher.Patch()
 		if err != nil {
 			t.Errorf("Patch() got error while patching node")
 		}
 
 		nodeFinal, _ := clientset.CoreV1().Nodes().Get(context.Background(), node.Name, metav1.GetOptions{})
-		if val, ok := nodeFinal.ObjectMeta.Annotations["test-annotation"]; !ok || val != "works" {
+		if val, ok := nodeFinal.Annotations["test-annotation"]; !ok || val != "works" {
 			t.Errorf("Patch() node do not have annotation")
 		}
 	})

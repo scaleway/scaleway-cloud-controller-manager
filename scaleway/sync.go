@@ -28,6 +28,7 @@ import (
 	"github.com/scaleway/scaleway-sdk-go/api/lb/v1"
 	"github.com/scaleway/scaleway-sdk-go/scw"
 	v1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -43,11 +44,11 @@ type syncController struct {
 	lbAPI             LoadBalancerAPI
 	instanceAPI       InstanceAPI
 	clientSet         clientset.Interface
-	nodeIndexer       cache.Indexer
+	nodeStore         cache.Store
 	nodeController    cache.Controller
-	serviceIndexer    cache.Indexer
+	serviceStore      cache.Store
 	serviceController cache.Controller
-	queue             workqueue.RateLimitingInterface
+	queue             workqueue.TypedRateLimitingInterface[string]
 }
 
 const (
@@ -60,7 +61,6 @@ const (
 const qnameCharFmt string = "[A-Za-z0-9]"
 const qnameExtCharFmt string = "[-A-Za-z0-9_.]"
 const qualifiedNameFmt string = "(" + qnameCharFmt + qnameExtCharFmt + "*)?" + qnameCharFmt
-const qualifiedNameErrMsg string = "must consist of alphanumeric characters, '-', '_' or '.', and must start and end with an alphanumeric character"
 const qualifiedNameMaxLength int = 63
 
 var (
@@ -80,26 +80,36 @@ func newSyncController(client *client, clientset clientset.Interface, cacheUpdat
 	nodeListWatcher := cache.NewListWatchFromClient(clientset.CoreV1().RESTClient(), "nodes", v1.NamespaceAll, fields.Everything())
 	serviceListWatcher := cache.NewListWatchFromClient(clientset.CoreV1().RESTClient(), "services", v1.NamespaceAll, fields.Everything())
 
-	syncQueue := workqueue.NewRateLimitingQueue(workqueue.NewItemExponentialFailureRateLimiter(exponentialBaseDelay, exponentialMaxDelay))
+	syncQueue := workqueue.NewTypedRateLimitingQueue(workqueue.NewTypedItemExponentialFailureRateLimiter[string](exponentialBaseDelay, exponentialMaxDelay))
 
-	nodeIndexer, nodeController := cache.NewIndexerInformer(nodeListWatcher, &v1.Node{}, cacheUpdateFrequency, cache.ResourceEventHandlerFuncs{
-		AddFunc: func(obj interface{}) {
-			node, ok := obj.(*v1.Node)
-			if ok {
-				syncQueue.Add(node.Name)
-			}
+	nodeStore, nodeController := cache.NewInformerWithOptions(cache.InformerOptions{
+		ListerWatcher: nodeListWatcher,
+		ObjectType:    &v1.Node{},
+		ResyncPeriod:  cacheUpdateFrequency,
+		Handler: cache.ResourceEventHandlerFuncs{
+			AddFunc: func(obj interface{}) {
+				node, ok := obj.(*v1.Node)
+				if ok {
+					syncQueue.Add(node.Name)
+				}
+			},
 		},
-	}, cache.Indexers{})
-	serviceIndexer, serviceController := cache.NewIndexerInformer(serviceListWatcher, &v1.Service{}, cacheUpdateFrequency, cache.ResourceEventHandlerFuncs{}, cache.Indexers{})
+	})
+	serviceStore, serviceController := cache.NewInformerWithOptions(cache.InformerOptions{
+		ListerWatcher: serviceListWatcher,
+		ObjectType:    &v1.Service{},
+		ResyncPeriod:  cacheUpdateFrequency,
+		Handler:       cache.ResourceEventHandlerFuncs{},
+	})
 
 	return &syncController{
 		client:            client,
 		clientSet:         clientset,
 		instanceAPI:       instance.NewAPI(client.scaleway),
 		lbAPI:             lb.NewZonedAPI(client.scaleway),
-		nodeIndexer:       nodeIndexer,
+		nodeStore:         nodeStore,
 		nodeController:    nodeController,
-		serviceIndexer:    serviceIndexer,
+		serviceStore:      serviceStore,
 		serviceController: serviceController,
 		queue:             syncQueue,
 	}
@@ -139,7 +149,7 @@ func (s *syncController) processNextActionItem() bool {
 
 	defer s.queue.Done(key)
 
-	err := s.handleAction(key.(string))
+	err := s.handleAction(key)
 	if err != nil {
 		klog.Errorf("error syncing node: %v", err)
 		if s.queue.NumRequeues(key) < exponentialMaxRetries {
@@ -152,8 +162,7 @@ func (s *syncController) processNextActionItem() bool {
 }
 
 func (s *syncController) handleAction(nodeName string) error {
-	var err error
-	obj, exists, err := s.nodeIndexer.GetByKey(nodeName)
+	obj, exists, err := s.nodeStore.GetByKey(nodeName)
 	if err != nil {
 		return err
 	}
@@ -163,7 +172,7 @@ func (s *syncController) handleAction(nodeName string) error {
 
 	node, ok := obj.(*v1.Node)
 	if !ok {
-		err = fmt.Errorf("could not cast node to v1.Node")
+		return fmt.Errorf("could not cast node to v1.Node")
 	}
 	return s.syncNodeTags(node)
 }
@@ -196,8 +205,8 @@ func (s *syncController) syncNodeTags(node *v1.Node) error {
 	}
 
 	nodeCopied := node.DeepCopy()
-	if nodeCopied.ObjectMeta.Labels == nil {
-		nodeCopied.ObjectMeta.Labels = map[string]string{}
+	if nodeCopied.Labels == nil {
+		nodeCopied.Labels = map[string]string{}
 	}
 
 	patcher := NewNodePatcher(s.clientSet, nodeCopied)
@@ -270,7 +279,7 @@ func (s *syncController) syncNodeTags(node *v1.Node) error {
 }
 
 func (s *syncController) SyncNodesTags() {
-	nodesList := s.nodeIndexer.List()
+	nodesList := s.nodeStore.List()
 	for _, n := range nodesList {
 		node, ok := n.(*v1.Node)
 		if !ok {
@@ -281,7 +290,7 @@ func (s *syncController) SyncNodesTags() {
 }
 
 func (s *syncController) SyncLBTags() {
-	servicesList := s.serviceIndexer.List()
+	servicesList := s.serviceStore.List()
 	for _, svcitem := range servicesList {
 		svc, ok := svcitem.(*v1.Service)
 		if !ok {
@@ -309,8 +318,8 @@ func (s *syncController) SyncLBTags() {
 
 		// do not alter cache
 		svcCopied := svc.DeepCopy()
-		if svcCopied.ObjectMeta.Labels == nil {
-			svcCopied.ObjectMeta.Labels = map[string]string{}
+		if svcCopied.Labels == nil {
+			svcCopied.Labels = map[string]string{}
 		}
 
 		patcher := NewServicePatcher(s.clientSet, svcCopied)
@@ -389,7 +398,7 @@ func tagLabelParser(tag string) (key string, value string) {
 	key = prefix + split[0]
 	if len(split) > 1 {
 		value = split[1]
-		if errs := validation.IsValidLabelValue(value); len(errs) != 0 {
+		if errs := content.IsLabelValue(value); len(errs) != 0 {
 			klog.Errorf("tag %s value must be an empty string or consist of alphanumeric characters, '-', '_' or '.', and must start and end with an alphanumeric character", tag)
 			return "", ""
 		}

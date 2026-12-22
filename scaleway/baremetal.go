@@ -224,7 +224,7 @@ func (b *baremetal) getServerByName(ctx context.Context, name string) (*scwbarem
 			if srv.Name == name {
 				if server != nil {
 					klog.Errorf("more than one server matching the name %s", name)
-					return nil, InstanceDuplicated
+					return nil, ErrInstanceDuplicated
 				}
 				server = srv
 			}

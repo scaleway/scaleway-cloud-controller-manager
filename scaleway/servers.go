@@ -58,7 +58,7 @@ var (
 // the providerID looks like scaleway://12345 or scaleway://instance/fr-par-1/12345
 func ServerInfoFromProviderID(providerID string) (string, string, string, error) {
 	if !providerIDRegexp.MatchString(providerID) {
-		return "", "", "", BadProviderID
+		return "", "", "", ErrBadProviderID
 	}
 
 	match := providerIDRegexp.FindStringSubmatch(providerID)
@@ -223,10 +223,10 @@ func (s *servers) InstanceMetadata(ctx context.Context, node *v1.Node) (*cloudpr
 		return metadata, err
 	}
 
-	switch {
-	case err == nil:
+	switch err {
+	case nil:
 		metadata.NodeAddresses = overrideNodeAddresses(metadata.NodeAddresses, overrides)
-	case err == cloudprovider.InstanceNotFound:
+	case cloudprovider.InstanceNotFound:
 		// the server is not known by Scaleway APIs (e.g. multicloud), only rely on the overrides
 		klog.V(4).Infof("node %s not found, using addresses overrides only", node.Name)
 		metadata = &cloudprovider.InstanceMetadata{
